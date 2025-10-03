@@ -37,6 +37,34 @@ class ProductModel:
         return result.inserted_id  # Return the ID of the newly inserted product
 
     @staticmethod
+    def get_or_create(product_data: dict, similarity_threshold: float = 0.1):
+        """
+        Finds a product by name similarity or creates a new one.
+
+        :param product_data: A dictionary containing product details (e.g., name, description).
+        :param similarity_threshold: The threshold for considering a product a match.
+        :return: The _id of the matched or newly created product.
+        :raises ValueError: If the product name is missing.
+        """
+        product_name = product_data.get("name")
+        if not product_name:
+            raise ValueError("Product name is required")
+
+        # Search for similar products
+        query_embedding = ai_service.generate_embedding(product_name)
+        # search_similar returns distances, matched_ids
+        distances, matched_id_lists = ai_service.search_similar(query_embedding, top_k=1)
+
+        # Check if a similar product was found within the threshold
+        # A lower distance means a better match
+        if matched_id_lists and matched_id_lists[0] and distances[0][0] < similarity_threshold:
+            # A similar product was found, return its ID
+            return ObjectId(matched_id_lists[0][0])
+        else:
+            # No similar product found, create a new one by calling the existing add_product method
+            return ProductModel.add_product(product_data)
+
+    @staticmethod
     def get_one(product_id: str) -> dict:
         """
         Retrieves a single product from the database by its ID.

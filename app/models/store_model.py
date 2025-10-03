@@ -22,28 +22,26 @@ class StoreModel:
         store_name = store_data.get("store")
         place_id = store_data.get("place_id")
 
-        # Raise an error if the store name is missing (can be removed later if not needed)
-        if not store_name:
-            raise ValueError("Store name is required")
-
         # Raise an error if place_id is missing
         if not place_id:
             raise ValueError("Store place_id is required")
 
-        # Remove None values from the store_data to avoid inserting empty fields
-        # Ensure place_id is part of clean_data if it exists in store_data
-        clean_data = {k: v for k, v in store_data.items() if v is not None}
-        if "place_id" not in clean_data and place_id:
-             clean_data["place_id"] = place_id
+        # Use place_id as the unique identifier for the store
+        query = {"place_id": place_id}
+        
+        # Prepare the data to be inserted if the store is new
+        # This prevents inserting fields with None values
+        update_data = {"$setOnInsert": {k: v for k, v in store_data.items() if v is not None}}
 
-
+        # Find a store by place_id and update it, or insert it if it doesn't exist (upsert=True)
+        # Using $setOnInsert ensures that we only write the data when a new document is created
         store = db.stores.find_one_and_update(
-            {"store": store_name},                  # Match by name
-            {"$setOnInsert": clean_data},           # Only insert if new
+            query,
+            update_data,
             upsert=True,
             return_document=ReturnDocument.AFTER
         )
-
+        # Return the unique _id of the store (either existing or newly created)
         return store["_id"]
 
     @staticmethod

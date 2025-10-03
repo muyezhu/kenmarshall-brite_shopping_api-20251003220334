@@ -45,17 +45,17 @@ class ProductResource(Resource):
             if price is None or not isinstance(price, (int, float)):
                 return {"message": "Price is required and must be a number"}, 400
 
-            # Get or create store
+            # Get or create the store using its place_id
             store_id = StoreModel.get_or_create(store_info)
 
-            # Add product
-            product_id = ProductModel.add_product(product_data)
+            # Get or create the product using name similarity
+            product_id = ProductModel.get_or_create(product_data)
 
-            # Add product price
-            ProductPriceModel.add_price(product_id, store_id, price, currency)
+            # Add or update the product's price at the given store
+            ProductPriceModel.upsert_price(product_id, store_id, price, currency)
 
             return {
-                "message": "Product created successfully",
+                "message": "Product information processed successfully",
                 "product_id": str(product_id),
                 "store_id": str(store_id)
             }, 201

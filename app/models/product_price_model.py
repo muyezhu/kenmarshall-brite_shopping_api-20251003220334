@@ -5,18 +5,31 @@ from app.db import db
 
 class ProductPriceModel:
     @staticmethod
-    def add_price(product_id, store_id, price, currency="JMD"):
+    def upsert_price(product_id, store_id, price, currency="JMD"):
         """
-        Adds a price entry linking a product and a store.
+        Updates or inserts a price entry for a given product and store.
+        This prevents duplicate price entries by using product_id and store_id as a unique composite key.
         """
-        price_doc = {
+        # Define the query to find a document with the matching product and store IDs
+        query = {
             "product_id": ObjectId(product_id),
-            "store_id": ObjectId(store_id),
-            "price": price,
-            "currency": currency,
-            "last_updated": datetime.now(timezone.utc)
+            "store_id": ObjectId(store_id)
         }
-        db.product_prices.insert_one(price_doc)
+
+        # Define the update operation.
+        # It sets the price and currency, and updates the timestamp.
+        update = {
+            "$set": {
+                "price": price,
+                "currency": currency,
+                "last_updated": datetime.now(timezone.utc)
+            }
+        }
+
+        # Perform an upsert operation:
+        # - If a document matching the query is found, it's updated.
+        # - If not found, a new document is created with the merged query and update fields.
+        db.product_prices.update_one(query, update, upsert=True)
 
     @staticmethod
     def get_prices_for_product(product_id):
