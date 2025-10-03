@@ -28,12 +28,29 @@ class ProductModel:
         if "name" not in data:
             raise ValueError("Product name is required")
 
-        # Generate embedding for the product name
+        clean_name = data["name"].strip()
+        normalized_name = clean_name.lower()
+
+        # Look for an existing product with the same normalized name to avoid duplicates
+        existing_product = db.products.find_one({"normalized_name": normalized_name})
+
+        update_data = {k: v for k, v in data.items() if v is not None}
+        update_data["name"] = clean_name
+        update_data["normalized_name"] = normalized_name
+
+        if existing_product:
+            # Update existing product details without altering the embedding (unless name changed)
+            update_payload = update_data.copy()
+            update_payload.pop("embedding", None)
+            db.products.update_one({"_id": existing_product["_id"]}, {"$set": update_payload})
+            return existing_product["_id"]
+
+        # Generate embedding for the product name when creating a new product
         embedding = ai_service.generate_embedding(data["name"])
-        data["embedding"] = embedding  # Add the embedding to the product data
+        update_data["embedding"] = embedding  # Add the embedding to the product data
 
         # Insert the product into the database
-        result = db.products.insert_one(data)
+        result = db.products.insert_one(update_data)
         return result.inserted_id  # Return the ID of the newly inserted product
 
     @staticmethod

@@ -58,7 +58,7 @@ class TestCoreModels:
 
     def test_store_get_or_create_new(self, mock_db):
         store_data = {
-            "store": "New Store",
+            "name": "New Store",
             "place_id": "place123",
             "address": "123 Main St"
         }
@@ -67,49 +67,34 @@ class TestCoreModels:
         created_store = mock_db.stores.find_one({"_id": store_id})
         assert created_store is not None
         assert created_store["store"] == "New Store"
+        assert created_store["name"] == "New Store"
         assert created_store["place_id"] == "place123"
 
-    def test_store_get_or_create_existing(self, mock_db):
-        # First, create a store
-        initial_store_data = {
-            "store": "Existing Store",
-            "place_id": "place456",
-            "address": "456 Oak Ave"
-        }
-        # Ensure the store is created using the logic that sets all fields
-        # The model's get_or_create uses $setOnInsert, so we need to match its behavior
-        # For an existing store, we only need to match on 'store' name as per current StoreModel
+    def test_store_get_or_create_existing_updates_details(self, mock_db):
         mock_db.stores.insert_one({
             "store": "Existing Store",
+            "name": "Existing Store",
             "place_id": "place456",
             "address": "456 Oak Ave",
-            "other_field": "value" # To check if $setOnInsert preserves other fields if we were to update
+            "phone": "111-1111"
         })
 
-        # Now, try to get or create with the same store name but potentially different/missing other data
-        # The current StoreModel.get_or_create matches on "store" (name) only for the find part
-        # and uses place_id from store_data for $setOnInsert if new.
-        # Let's test based on the provided StoreModel logic.
-        # The model's get_or_create uses {"store": store_name} as filter.
-
-        store_data_to_find = {
-            "store": "Existing Store", # Matching name
-            "place_id": "place456",    # This must be provided for $setOnInsert, but find is by name
-                                       # If store name is unique, place_id would be the same.
-                                       # If store name not unique, then place_id should be part of the filter.
-                                       # Current StoreModel matches on name, then upserts with place_id.
-                                       # This test assumes store name is the primary key for finding.
+        updated_store_data = {
+            "name": "Existing Store",
+            "place_id": "place456",
+            "address": "456 Updated Ave",
+            "phone": "222-2222"
         }
 
-        retrieved_store_id = StoreModel.get_or_create(store_data_to_find)
+        retrieved_store_id = StoreModel.get_or_create(updated_store_data)
 
         assert retrieved_store_id is not None
 
         found_store = mock_db.stores.find_one({"_id": retrieved_store_id})
         assert found_store is not None
-        assert found_store["store"] == "Existing Store"
-        assert found_store["place_id"] == "place456" # Should be the original place_id
-        assert mock_db.stores.count_documents({"store": "Existing Store"}) == 1
+        assert found_store["address"] == "456 Updated Ave"
+        assert found_store["phone"] == "222-2222"
+        assert mock_db.stores.count_documents({"place_id": "place456"}) == 1
 
 
     def test_store_get_or_create_missing_place_id(self, mock_db):
@@ -126,6 +111,20 @@ class TestCoreModels:
         assert created_product["name"] == "Test Product"
         assert "embedding" in created_product # Check that embedding was added
         assert created_product["embedding"] == [0.1] * 768 # Check dummy embedding
+
+    def test_product_add_product_deduplicates_by_name(self, mock_db):
+        product_data = {"name": "Test Product", "description": "First description"}
+        first_product_id = ProductModel.add_product(product_data)
+        assert mock_db.products.count_documents({}) == 1
+
+        updated_product_data = {"name": "  test product  ", "description": "Updated description"}
+        second_product_id = ProductModel.add_product(updated_product_data)
+
+        assert first_product_id == second_product_id
+        assert mock_db.products.count_documents({}) == 1
+        stored_product = mock_db.products.find_one({"_id": first_product_id})
+        assert stored_product["description"] == "Updated description"
+        assert stored_product["normalized_name"] == "test product"
 
     def test_product_add_product_missing_name(self, mock_db):
         with pytest.raises(ValueError, match="Product name is required"):
@@ -153,3 +152,11 @@ class TestCoreModels:
         assert price_entry["price"] == price
         assert price_entry["currency"] == currency
         assert "last_updated" in price_entry
+
+        ProductPriceModel.add_price(str(test_product_id), str(test_store_id), 9.99, currency)
+        updated_entry = mock_db.product_prices.find_one({
+            "product_id": test_product_id,
+            "store_id": test_store_id
+        })
+        assert updated_entry["price"] == 9.99
+        assert mock_db.product_prices.count_documents({"product_id": test_product_id, "store_id": test_store_id}) == 1

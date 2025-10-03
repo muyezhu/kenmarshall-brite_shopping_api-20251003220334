@@ -1,6 +1,7 @@
 from bson import ObjectId
 from datetime import datetime, timezone
 from app.db import db
+from pymongo import ReturnDocument
 
 
 class ProductPriceModel:
@@ -9,14 +10,23 @@ class ProductPriceModel:
         """
         Adds a price entry linking a product and a store.
         """
+        product_object_id = ObjectId(product_id) if not isinstance(product_id, ObjectId) else product_id
+        store_object_id = ObjectId(store_id) if not isinstance(store_id, ObjectId) else store_id
+
         price_doc = {
-            "product_id": ObjectId(product_id),
-            "store_id": ObjectId(store_id),
+            "product_id": product_object_id,
+            "store_id": store_object_id,
             "price": price,
             "currency": currency,
             "last_updated": datetime.now(timezone.utc)
         }
-        db.product_prices.insert_one(price_doc)
+        result = db.product_prices.find_one_and_update(
+            {"product_id": product_object_id, "store_id": store_object_id},
+            {"$set": price_doc},
+            upsert=True,
+            return_document=ReturnDocument.AFTER
+        )
+        return result["_id"]
 
     @staticmethod
     def get_prices_for_product(product_id):
