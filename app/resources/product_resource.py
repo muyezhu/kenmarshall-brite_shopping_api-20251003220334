@@ -34,6 +34,7 @@ class ProductResource(Resource):
             store_info = data.get("store_info")
             price = data.get("price")
             currency = data.get("currency", "JMD")  # Default currency if not provided
+            check_duplicate = data.get("check_duplicate", True)  # Option to skip duplicate check
 
             # Basic validation
             if not product_data or not product_data.get("name"):
@@ -45,20 +46,36 @@ class ProductResource(Resource):
             if price is None or not isinstance(price, (int, float)):
                 return {"message": "Price is required and must be a number"}, 400
 
-            # Get or create store
+            # Get or create store (handles duplicates via place_id)
             store_id = StoreModel.get_or_create(store_info)
 
-            # Add product
-            product_id = ProductModel.add_product(product_data)
+            # Check for existing product or create new one
+            if check_duplicate:
+                product_id, is_new_product = ProductModel.get_or_create(product_data)
+            else:
+                # Force create new product without checking
+                product_id = ProductModel.add_product(product_data)
+                is_new_product = True
 
-            # Add product price
-            ProductPriceModel.add_price(product_id, store_id, price, currency)
+            # Add or update product price (handles duplicates)
+            price_id, is_new_price = ProductPriceModel.add_or_update_price(
+                product_id, store_id, price, currency
+            )
 
-            return {
-                "message": "Product created successfully",
+            response_data = {
                 "product_id": str(product_id),
-                "store_id": str(store_id)
-            }, 201
+                "store_id": str(store_id),
+                "price_id": str(price_id),
+                "is_new_product": is_new_product,
+                "is_new_price": is_new_price
+            }
+            
+            if is_new_product:
+                response_data["message"] = "Product created successfully"
+                return response_data, 201
+            else:
+                response_data["message"] = "Product already exists, price updated" if not is_new_price else "Product already exists, new price added"
+                return response_data, 200
         except ValueError as ve:
             logger.error(f"Validation error while adding a new product: {ve}")
             return {"message": str(ve)}, 400

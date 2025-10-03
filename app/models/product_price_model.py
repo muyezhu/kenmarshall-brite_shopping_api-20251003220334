@@ -5,18 +5,57 @@ from app.db import db
 
 class ProductPriceModel:
     @staticmethod
-    def add_price(product_id, store_id, price, currency="JMD"):
+    def add_or_update_price(product_id, store_id, price, currency="JMD"):
         """
-        Adds a price entry linking a product and a store.
+        Adds or updates a price entry linking a product and a store.
+        Prevents duplicate price entries for the same product-store combination.
+        
+        :param product_id: The product's ObjectId or string
+        :param store_id: The store's ObjectId or string
+        :param price: The price value
+        :param currency: The currency code (default: JMD)
+        :return: Tuple of (price_doc_id, is_new) where is_new indicates if a new entry was created
         """
+        product_oid = ObjectId(product_id) if isinstance(product_id, str) else product_id
+        store_oid = ObjectId(store_id) if isinstance(store_id, str) else store_id
+        
         price_doc = {
-            "product_id": ObjectId(product_id),
-            "store_id": ObjectId(store_id),
+            "product_id": product_oid,
+            "store_id": store_oid,
             "price": price,
             "currency": currency,
             "last_updated": datetime.now(timezone.utc)
         }
-        db.product_prices.insert_one(price_doc)
+        
+        # Use upsert to update existing or insert new
+        result = db.product_prices.find_one_and_update(
+            {
+                "product_id": product_oid,
+                "store_id": store_oid
+            },
+            {"$set": price_doc},
+            upsert=True,
+            return_document=True  # Return the document after update
+        )
+        
+        # Check if this was a new insertion or update
+        is_new = result is None or "_id" not in result
+        
+        if result:
+            return result["_id"], is_new
+        else:
+            # Fallback for new insertion
+            inserted = db.product_prices.insert_one(price_doc)
+            return inserted.inserted_id, True
+    
+    @staticmethod
+    def add_price(product_id, store_id, price, currency="JMD"):
+        """
+        Legacy method - adds a price entry linking a product and a store.
+        Redirects to add_or_update_price for backward compatibility.
+        """
+        price_id, _ = ProductPriceModel.add_or_update_price(product_id, store_id, price, currency)
+        return price_id
 
     @staticmethod
     def get_prices_for_product(product_id):

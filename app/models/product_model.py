@@ -82,6 +82,62 @@ class ProductModel:
         return similar_products
 
     @staticmethod
+    def find_duplicate(name: str = None, barcode: str = None) -> dict:
+        """
+        Checks if a product with the same name or barcode already exists.
+        
+        :param name: Product name to check for duplicates
+        :param barcode: Product barcode to check for duplicates
+        :return: The existing product document if found, None otherwise
+        """
+        if not name and not barcode:
+            return None
+        
+        # Build query based on available parameters
+        query = {"$or": []}
+        
+        if barcode:
+            # Barcode is a strong identifier - exact match
+            query["$or"].append({"barcode": barcode})
+        
+        if name:
+            # Case-insensitive name matching
+            query["$or"].append({"name": {"$regex": f"^{name}$", "$options": "i"}})
+        
+        # If only one condition, simplify the query
+        if len(query["$or"]) == 1:
+            query = query["$or"][0]
+        elif len(query["$or"]) == 0:
+            return None
+        
+        product = db.products.find_one(query)
+        if product and "_id" in product:
+            product["_id"] = str(product["_id"])
+        return product
+    
+    @staticmethod
+    def get_or_create(data: dict) -> tuple:
+        """
+        Gets an existing product or creates a new one if it doesn't exist.
+        
+        :param data: Product data including name and optionally barcode
+        :return: Tuple of (product_id, is_new) where is_new indicates if product was created
+        """
+        # Check for duplicates first
+        existing = ProductModel.find_duplicate(
+            name=data.get("name"),
+            barcode=data.get("barcode")
+        )
+        
+        if existing:
+            # Product already exists
+            return ObjectId(existing["_id"]), False
+        
+        # Create new product
+        product_id = ProductModel.add_product(data)
+        return product_id, True
+    
+    @staticmethod
     def get_all() -> list:
         """
         Retrieves all products from the database.

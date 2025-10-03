@@ -2,6 +2,8 @@
 
 This guide outlines the steps to integrate the UI with the backend for the new feature allowing users to specify a store and price when creating a product.
 
+**Note: For React Native mobile app integration, please refer to the comprehensive [REACT_NATIVE_API_GUIDE.md](./REACT_NATIVE_API_GUIDE.md) which includes enhanced endpoints for autocomplete and duplicate prevention.**
+
 ## 1. UI Modifications for Product Creation Form
 
 The product creation form needs the following additions:

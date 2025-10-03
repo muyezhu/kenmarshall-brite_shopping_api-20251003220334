@@ -75,5 +75,100 @@ class GoogleMapsService:
             return top_results
         except Exception as e:
             raise ValueError(f"Error finding store by name: {e}")
+    
+    def autocomplete_places(self, input_text, location=None, radius=50000, session_token=None, types=None):
+        """
+        Provides autocomplete suggestions for places using Google Places Autocomplete API.
+        
+        :param input_text: The text string on which to search
+        :param location: Optional tuple of (latitude, longitude) to bias results
+        :param radius: Search radius in meters (default: 50000)
+        :param session_token: Optional session token for billing optimization
+        :param types: Optional list of place types to filter results
+        :return: List of autocomplete predictions
+        """
+        if not self.gmaps:
+            raise ConnectionError("Google Maps client not initialized due to mock API key.")
+        
+        try:
+            # Build the autocomplete request
+            autocomplete_params = {
+                "input_text": input_text,
+                "radius": radius
+            }
+            
+            if location:
+                autocomplete_params["location"] = location
+            
+            if session_token:
+                autocomplete_params["session_token"] = session_token
+            
+            if types:
+                autocomplete_params["types"] = types
+            
+            # Use the Places Autocomplete API
+            predictions = self.gmaps.places_autocomplete(**autocomplete_params)
+            
+            # Format the results for the mobile app
+            suggestions = []
+            for prediction in predictions:
+                suggestions.append({
+                    "place_id": prediction["place_id"],
+                    "name": prediction.get("structured_formatting", {}).get("main_text", ""),
+                    "description": prediction.get("description", ""),
+                    "secondary_text": prediction.get("structured_formatting", {}).get("secondary_text", "")
+                })
+            
+            return suggestions
+            
+        except Exception as e:
+            raise ValueError(f"Error in autocomplete: {e}")
+    
+    def get_place_details(self, place_id, fields=None):
+        """
+        Gets detailed information about a place using its place_id.
+        
+        :param place_id: The Google Places place_id
+        :param fields: Optional list of fields to return (for billing optimization)
+        :return: Dictionary with place details
+        """
+        if not self.gmaps:
+            raise ConnectionError("Google Maps client not initialized due to mock API key.")
+        
+        try:
+            # Default fields if not specified
+            if not fields:
+                fields = ["name", "formatted_address", "geometry", "place_id", "types", "formatted_phone_number"]
+            
+            # Get place details
+            place_result = self.gmaps.place(place_id=place_id, fields=fields)
+            
+            if not place_result or "result" not in place_result:
+                raise ValueError(f"No details found for place_id: {place_id}")
+            
+            place = place_result["result"]
+            
+            # Format the response
+            details = {
+                "place_id": place_id,
+                "name": place.get("name", ""),
+                "address": place.get("formatted_address", ""),
+                "phone": place.get("formatted_phone_number", "")
+            }
+            
+            # Add location if available
+            if "geometry" in place and "location" in place["geometry"]:
+                location = place["geometry"]["location"]
+                details["latitude"] = location.get("lat")
+                details["longitude"] = location.get("lng")
+            
+            # Add types if available
+            if "types" in place:
+                details["types"] = place["types"]
+            
+            return details
+            
+        except Exception as e:
+            raise ValueError(f"Error getting place details: {e}")
         
 google_maps_service = GoogleMapsService()
